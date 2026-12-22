@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BKalc Planner — Tính điểm GPA &amp; Xếp lịch HCMUT</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">BK</div>
+        <div>
+          <h1 class="brand-title">BKalc Planner</h1>
+          <p class="brand-subtitle">Tính điểm GPA, Mục tiêu &amp; Xếp lịch HCMUT (261 → 313)</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span class="save-badge" id="saveStatus" title="Dữ liệu được lưu tự động vào bộ nhớ trình duyệt">
+          <span class="save-dot"></span>
+          <span id="saveStatusText">Đã lưu trên trình duyệt</span>
+        </span>
+        <button type="button" class="btn btn-outline-light btn-sm" id="btnLoadSample">Dữ liệu mẫu</button>
+        <button type="button" class="btn btn-ghost-light btn-sm" id="btnClearAll">Xóa dữ liệu</button>
+      </div>
+    </div>
+
+    <nav class="container tab-nav" aria-label="Điều hướng chính">
+      <button type="button" class="tab-btn active" data-tab="planner">
+        <span>Tính điểm &amp; Lộ trình</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="goal">
+        <span>Mục tiêu GPA</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="schedule">
+        <span>Xếp lịch tuần</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="converter">
+        <span>Quy đổi điểm</span>
+      </button>
+    </nav>
+  </header>
+
+  <main class="container main-content">
+    <!-- Top KPI strip -->
+    <section class="kpi-grid" id="kpiStrip" aria-label="Thống kê tổng quan"></section>
+
+    <!-- Tab 1: Planner & Roadmap -->
+    <section id="tab-planner" class="tab-panel active"></section>
+
+    <!-- Tab 2: GPA Goal -->
+    <section id="tab-goal" class="tab-panel"></section>
+
+    <!-- Tab 3: Weekly Schedule -->
+    <section id="tab-schedule" class="tab-panel"></section>
+
+    <!-- Tab 4: Grade Converter -->
+    <section id="tab-converter" class="tab-panel"></section>
+  </main>
+
+  <footer class="app-footer">
+    <div class="container footer-inner">
+      <span>Dữ liệu được lưu tự động trên trình duyệt (localStorage), không gửi ra ngoài.</span>
+      <span>Bảng quy đổi hệ 10 → hệ 4 → hệ chữ áp dụng theo chuẩn đã chọn.</span>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/grades.js" defer></script>
+  <script src="js/catalog.js" defer></script>
+  <script src="js/store.js" defer></script>
+  <script src="js/app.js" defer></script>
+</body>
+</html>
