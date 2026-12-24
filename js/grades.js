@@ -511,6 +511,124 @@
     return { conflictIds: conflictIds, pairs: pairs };
   }
 
+  function isComponentModeActive(components) {
+    if (!Array.isArray(components) || components.length === 0) return false;
+    for (var i = 0; i < components.length; i++) {
+      var comp = components[i];
+      var w = comp.weight === null || comp.weight === undefined || comp.weight === "" ? 0 : Number(comp.weight);
+      var hasWeight = isFinite(w) && w > 0;
+      var hasScore = comp.score !== null && comp.score !== undefined && comp.score !== "";
+      if (hasWeight || hasScore) return true;
+    }
+    return false;
+  }
+
+  function round1Hcmut(val) {
+    return Math.min(10, Math.max(0, Math.round(val * 10 + 1e-9) / 10));
+  }
+
+  function computeComponentSummary(components, targetLetter) {
+    var list = Array.isArray(components) ? components : [];
+    var declaredWeight = 0;
+    var scoredWeight = 0;
+    var earnedPoints = 0;
+    var activeMode = isComponentModeActive(list);
+
+    for (var i = 0; i < list.length; i++) {
+      var comp = list[i];
+      var wRaw = comp.weight === null || comp.weight === undefined || comp.weight === "" ? 0 : Number(comp.weight);
+      var w = isFinite(wRaw) && wRaw > 0 ? wRaw : 0;
+      declaredWeight += w;
+
+      var sc = parseScore10(comp.score);
+      if (sc !== null && w > 0) {
+        scoredWeight += w;
+        earnedPoints += (sc * w) / 100;
+      }
+    }
+
+    declaredWeight = Math.round(declaredWeight * 100) / 100;
+    scoredWeight = Math.round(scoredWeight * 100) / 100;
+    earnedPoints = Math.round(earnedPoints * 10000) / 10000;
+
+    var isOverWeight = declaredWeight > 100.001;
+    var isComplete =
+      !isOverWeight &&
+      Math.abs(declaredWeight - 100) < 0.001 &&
+      Math.abs(scoredWeight - 100) < 0.001;
+
+    var tempAvg10 = scoredWeight > 0 ? Math.round((earnedPoints / (scoredWeight / 100)) * 100) / 100 : null;
+    var rawTotal10 = isComplete ? Math.round(earnedPoints * 100) / 100 : null;
+    var finalScore10 = isComplete ? round1Hcmut(earnedPoints) : null;
+    var converted = finalScore10 !== null ? convertScore10(finalScore10) : null;
+
+    var remainingWeight = 0;
+    var maxPossible10 = null;
+    var maxPossibleGrade = null;
+    var targetSuggestion = null;
+
+    if (!isOverWeight && scoredWeight < 100 - 0.001) {
+      remainingWeight = Math.round((100 - scoredWeight) * 100) / 100;
+      maxPossible10 = round1Hcmut(earnedPoints + (remainingWeight / 100) * 10);
+      maxPossibleGrade = convertScore10(maxPossible10);
+
+      var tg = targetLetter ? getGradeByLetter(targetLetter) : null;
+      if (tg) {
+        var neededAvg = (tg.min - earnedPoints) / (remainingWeight / 100);
+        if (neededAvg <= 0.0001) {
+          targetSuggestion = {
+            letter: tg.letter,
+            min10: tg.min,
+            status: "guaranteed",
+            neededAvg10: 0,
+            text: "Đã chắc chắn đạt mức " + tg.letter + " (≥ " + formatNumber(tg.min, 1) + ")",
+          };
+        } else if (neededAvg > 10.0001) {
+          targetSuggestion = {
+            letter: tg.letter,
+            min10: tg.min,
+            status: "impossible",
+            neededAvg10: Math.round(neededAvg * 100) / 100,
+            text:
+              "Không thể đạt " + tg.letter + " (≥ " + formatNumber(tg.min, 1) + ")" +
+              " — tối đa có thể đạt " + formatNumber(maxPossible10, 1) +
+              (maxPossibleGrade ? " (" + maxPossibleGrade.letter + ")" : ""),
+          };
+        } else {
+          var roundedNeed = Math.round(neededAvg * 100) / 100;
+          targetSuggestion = {
+            letter: tg.letter,
+            min10: tg.min,
+            status: "needed",
+            neededAvg10: roundedNeed,
+            text:
+              "Cần trung bình ≥ " + formatNumber(roundedNeed, 2) +
+              " cho " + remainingWeight + "% còn lại để đạt " + tg.letter +
+              " (≥ " + formatNumber(tg.min, 1) + ")",
+          };
+        }
+      }
+    }
+
+    return {
+      activeMode: activeMode,
+      count: list.length,
+      declaredWeight: declaredWeight,
+      scoredWeight: scoredWeight,
+      earnedPoints: earnedPoints,
+      tempAvg10: tempAvg10,
+      isOverWeight: isOverWeight,
+      isComplete: isComplete,
+      rawTotal10: rawTotal10,
+      finalScore10: finalScore10,
+      converted: converted,
+      remainingWeight: remainingWeight,
+      maxPossible10: maxPossible10,
+      maxPossibleGrade: maxPossibleGrade,
+      targetSuggestion: targetSuggestion,
+    };
+  }
+
   window.BKalc.Grades = {
     GRADE_TABLE: GRADE_TABLE,
     TARGET_LETTERS: TARGET_LETTERS,
@@ -528,5 +646,8 @@
     calculateGoalScenario: calculateGoalScenario,
     computeMetrics: computeMetrics,
     detectConflicts: detectConflicts,
+    isComponentModeActive: isComponentModeActive,
+    round1Hcmut: round1Hcmut,
+    computeComponentSummary: computeComponentSummary,
   };
 })();

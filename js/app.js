@@ -17,6 +17,30 @@
   var catalogGroup = "all";
   var catalogPlanSem = "";
   var selectedPrereqHint = "";
+  var expandedCourseIds = {};
+
+  function createDefaultComponents() {
+    return [
+      { id: S.uid("cp"), name: "Bài tập", weight: null, score: null },
+      { id: S.uid("cp"), name: "Giữa kỳ", weight: null, score: null },
+      { id: S.uid("cp"), name: "Cuối kỳ", weight: null, score: null },
+    ];
+  }
+
+  function findCourseById(courseId) {
+    for (var i = 0; i < state.courses.length; i++) {
+      if (state.courses[i].id === courseId) return state.courses[i];
+    }
+    return null;
+  }
+
+  function syncCourseFromComponents(course) {
+    if (!course) return;
+    if (G.isComponentModeActive(course.components)) {
+      var summary = G.computeComponentSummary(course.components, course.targetLetter);
+      course.actualScore = summary.isComplete ? summary.finalScore10 : null;
+    }
+  }
 
   function escapeHtml(str) {
     return String(str === null || str === undefined ? "" : str)
@@ -226,25 +250,55 @@
 
     var col = getColor(c.colorIndex);
     var actualVal = hasActual ? String(c.actualScore) : "";
+    var isExpanded = Boolean(expandedCourseIds[c.id]);
+    var compList = Array.isArray(c.components) ? c.components : [];
+    var compActive = G.isComponentModeActive(compList);
+    var compSummary = compActive || isExpanded ? G.computeComponentSummary(compList, c.targetLetter) : null;
 
-    return '<tr class="' + (c.excludeFromGpa ? "row-excluded" : "") + '" data-course-id="' + escapeHtml(c.id) + '">' +
+    var actualCellHtml = "";
+    if (compActive && compSummary) {
+      var lockHint = compSummary.isOverWeight
+        ? "Lỗi: >100%"
+        : compSummary.isComplete
+          ? "Tự tính (100%)"
+          : "Thành phần (" + compSummary.scoredWeight + "%/100%)";
+      var lockedVal = compSummary.isComplete ? G.formatNumber(compSummary.finalScore10, 1) : "";
+      actualCellHtml =
+        '<div class="score-cell-wrap">' +
+          '<input type="text" class="input input-sm input-locked" value="' + escapeHtml(lockedVal) + '" placeholder="—" readonly title="Điểm đang được tự tính từ các cột thành phần">' +
+          '<span class="score-lock-hint' + (compSummary.isOverWeight ? " warn" : "") + '">' + escapeHtml(lockHint) + "</span>" +
+        "</div>";
+    } else {
+      actualCellHtml =
+        '<input type="text" inputmode="decimal" class="input input-sm" data-field="actualScore" placeholder="VD: 8,5" value="' + escapeHtml(actualVal) + '" aria-label="Điểm thực tế hệ 10">';
+    }
+
+    var compCountTag = compActive
+      ? '<span class="small muted"> · ' + compList.length + " cột điểm</span>"
+      : "";
+
+    var mainRow = '<tr class="' + (c.excludeFromGpa ? "row-excluded" : "") + (isExpanded ? " row-expanded" : "") + '" data-course-id="' + escapeHtml(c.id) + '">' +
       "<td>" +
-        '<div class="course-name-cell">' +
-          '<div style="display:flex;align-items:center;gap:6px;">' +
-            '<span class="color-dot" style="background:' + col.border + '"></span>' +
-            '<input type="text" class="course-name-input" data-field="name" value="' + escapeHtml(c.name) + '" aria-label="Tên môn học">' +
-          "</div>" +
-          '<div class="course-meta-line">' +
-            '<input type="text" class="course-code-input" data-field="code" value="' + escapeHtml(c.code || "") + '" placeholder="Mã môn (tùy chọn)" aria-label="Mã môn học">' +
+        '<div class="course-name-row">' +
+          '<button type="button" class="expand-btn' + (isExpanded ? " open" : "") + '" data-action="toggle-components" data-id="' + escapeHtml(c.id) + '" title="' + (isExpanded ? "Thu gọn điểm thành phần" : "Mở nhập điểm thành phần") + '" aria-expanded="' + (isExpanded ? "true" : "false") + '">' +
+            (isExpanded ? "▾" : "▸") +
+          "</button>" +
+          '<div class="course-name-cell">' +
+            '<div style="display:flex;align-items:center;gap:6px;">' +
+              '<span class="color-dot" style="background:' + col.border + '"></span>' +
+              '<input type="text" class="course-name-input" data-field="name" value="' + escapeHtml(c.name) + '" aria-label="Tên môn học">' +
+            "</div>" +
+            '<div class="course-meta-line">' +
+              '<input type="text" class="course-code-input" data-field="code" value="' + escapeHtml(c.code || "") + '" placeholder="Mã môn (tùy chọn)" aria-label="Mã môn học">' +
+              compCountTag +
+            "</div>" +
           "</div>" +
         "</div>" +
       "</td>" +
       '<td style="width:78px">' +
         '<input type="number" min="0" max="20" step="0.5" class="input input-sm" data-field="credits" value="' + c.credits + '" aria-label="Số tín chỉ">' +
       "</td>" +
-      '<td style="width:120px">' +
-        '<input type="text" inputmode="decimal" class="input input-sm" data-field="actualScore" placeholder="VD: 8,5" value="' + escapeHtml(actualVal) + '" aria-label="Điểm thực tế hệ 10">' +
-      "</td>" +
+      '<td style="width:128px">' + actualCellHtml + "</td>" +
       '<td style="width:140px">' +
         '<select class="select select-sm" data-field="targetLetter" aria-label="Điểm mong muốn">' +
           buildTargetOptions(c.targetLetter) +
@@ -261,6 +315,114 @@
       "</td>" +
       '<td class="text-center" style="width:46px">' +
         '<button type="button" class="btn-icon" data-action="delete-course" data-id="' + escapeHtml(c.id) + '" title="Xóa môn học" aria-label="Xóa môn">✕</button>' +
+      "</td>" +
+    "</tr>";
+
+    if (!isExpanded) return mainRow;
+    return mainRow + renderComponentsDetailRow(c, compSummary);
+  }
+
+  function renderComponentsDetailRow(c, summary) {
+    var compList = Array.isArray(c.components) ? c.components : [];
+    var s = summary || G.computeComponentSummary(compList, c.targetLetter);
+    var remainPlaceholder = !s.isOverWeight && s.declaredWeight < 100
+      ? String(Math.round((100 - s.declaredWeight) * 100) / 100)
+      : "VD: 20";
+
+    var rowsHtml = "";
+    if (compList.length === 0) {
+      rowsHtml = '<tr><td colspan="5" class="text-center muted" style="padding:12px">Chưa có cột điểm nào — dùng biểu mẫu bên dưới để thêm cột mới.</td></tr>';
+    } else {
+      rowsHtml = compList.map(function (comp) {
+        var wVal = comp.weight === null || comp.weight === undefined ? "" : String(comp.weight);
+        var scVal = comp.score === null || comp.score === undefined ? "" : String(comp.score);
+        var wNum = comp.weight !== null && comp.weight !== undefined ? Number(comp.weight) : 0;
+        var scNum = comp.score !== null && comp.score !== undefined ? G.parseScore10(comp.score) : null;
+        var contrib = scNum !== null && wNum > 0
+          ? G.formatNumber((scNum * wNum) / 100, 2)
+          : "—";
+
+        return '<tr data-comp-id="' + escapeHtml(comp.id) + '" data-comp-course-id="' + escapeHtml(c.id) + '">' +
+          '<td><input type="text" class="input input-sm" data-comp-field="name" value="' + escapeHtml(comp.name) + '" placeholder="Tên cột điểm"></td>' +
+          '<td style="width:118px"><input type="text" inputmode="decimal" class="input input-sm text-right" data-comp-field="weight" value="' + escapeHtml(wVal) + '" placeholder="%" aria-label="Trọng số phần trăm"></td>' +
+          '<td style="width:118px"><input type="text" inputmode="decimal" class="input input-sm text-right" data-comp-field="score" value="' + escapeHtml(scVal) + '" placeholder="0 – 10" aria-label="Điểm cột thành phần"></td>' +
+          '<td class="text-center muted" style="width:110px">' + contrib + "</td>" +
+          '<td class="text-center" style="width:50px"><button type="button" class="btn-icon" data-action="delete-component" data-course-id="' + escapeHtml(c.id) + '" data-comp-id="' + escapeHtml(comp.id) + '" title="Xóa cột điểm">✕</button></td>' +
+        "</tr>";
+      }).join("");
+    }
+
+    var summaryHtml = "";
+    if (!s.activeMode) {
+      summaryHtml =
+        '<div class="comp-summary-box">' +
+          '<span>Điền <strong>trọng số (%)</strong> và <strong>điểm</strong> vào các cột phía trên để tự động tính điểm tổng kết (khi chưa điền, điểm nhập tay bên ngoài vẫn được giữ nguyên).</span>' +
+        "</div>";
+    } else if (s.isOverWeight) {
+      summaryHtml =
+        '<div class="comp-summary-box comp-summary-warn">' +
+          "<strong>Cảnh báo:</strong> Tổng trọng số đang là <strong>" + s.declaredWeight + "%</strong> (vượt quá 100%). Vui lòng chỉnh lại trọng số để app tính điểm." +
+        "</div>";
+    } else if (s.isComplete && s.converted) {
+      summaryHtml =
+        '<div class="comp-summary-box comp-summary-done">' +
+          '<span>Điểm gốc: <strong>' + G.formatNumber(s.rawTotal10, 2) + "</strong></span>" +
+          "<span>→ Làm tròn (1 số thập phân): <strong>" + G.formatNumber(s.finalScore10, 1) + "</strong></span>" +
+          '<span>→ <span class="badge ' + s.converted.badgeClass + '">' + s.converted.letter + " · " + G.formatNumber(s.converted.gpa4, 1) + " (" + s.converted.label + ")</span></span>" +
+          '<span class="small muted">Đã tự cập nhật vào GPA thực tế.</span>' +
+        "</div>";
+    } else {
+      var tempText = s.tempAvg10 !== null
+        ? "Điểm tạm (trên " + s.scoredWeight + "% đã nhập): <strong>" + G.formatNumber(s.tempAvg10, 2) + "</strong>"
+        : "Chưa có cột nào có đủ cả trọng số (%) và điểm.";
+      var sugText = s.targetSuggestion
+        ? "<span>· " + escapeHtml(s.targetSuggestion.text) + "</span>"
+        : (c.targetLetter ? "" : '<span class="small muted">· Chọn Điểm mong muốn ở bảng ngoài để xem điểm cần đạt.</span>');
+      var missingDeclared = s.declaredWeight < 100 - 0.001
+        ? '<span class="small muted">· Trọng số còn thiếu: ' + Math.round((100 - s.declaredWeight) * 100) / 100 + "%</span>"
+        : "";
+      summaryHtml =
+        '<div class="comp-summary-box">' +
+          "<span>" + tempText + "</span>" +
+          missingDeclared +
+          sugText +
+        "</div>";
+    }
+
+    var switchBtn = s.activeMode
+      ? '<button type="button" class="btn btn-secondary btn-sm" data-action="switch-direct-score" data-id="' + escapeHtml(c.id) + '">Chuyển về nhập trực tiếp</button>'
+      : "";
+
+    return '<tr class="comp-detail-row" data-comp-panel-for="' + escapeHtml(c.id) + '">' +
+      '<td colspan="8">' +
+        '<div class="comp-panel">' +
+          '<div class="comp-header">' +
+            '<div>' +
+              '<strong>Điểm thành phần — ' + escapeHtml(c.name) + "</strong>" +
+              '<span class="comp-weight-meta">Đã khai báo: <strong>' + s.declaredWeight + "%</strong> / 100% · Đã có điểm: <strong>" + s.scoredWeight + "%</strong> / 100%</span>" +
+            "</div>" +
+            switchBtn +
+          "</div>" +
+          '<div class="table-wrap">' +
+            '<table class="comp-table">' +
+              "<thead><tr>" +
+                "<th>Tên bài thi / Cột điểm</th>" +
+                '<th class="text-right">Trọng số (%)</th>' +
+                '<th class="text-right">Điểm (Hệ 10)</th>' +
+                '<th class="text-center">Đóng góp</th>' +
+                '<th class="text-center">Xóa</th>' +
+              "</tr></thead>" +
+              "<tbody>" + rowsHtml + "</tbody>" +
+            "</table>" +
+          "</div>" +
+          '<form class="comp-add-form" data-comp-course-id="' + escapeHtml(c.id) + '" autocomplete="off">' +
+            '<input type="text" class="input input-sm" name="compName" placeholder="Thêm cột mới (VD: Thí nghiệm, BTL...)" required>' +
+            '<input type="text" inputmode="decimal" class="input input-sm text-right" name="compWeight" placeholder="Trọng số (' + escapeHtml(remainPlaceholder) + ')">' +
+            '<input type="text" inputmode="decimal" class="input input-sm text-right" name="compScore" placeholder="Điểm 0–10">' +
+            '<button type="submit" class="btn btn-primary btn-sm">+ Thêm cột</button>' +
+          "</form>" +
+          summaryHtml +
+        "</div>" +
       "</td>" +
     "</tr>";
   }
@@ -294,6 +456,7 @@
       actualScore: null,
       targetLetter: item.excludeFromGpa ? "" : "A",
       colorIndex: state.courses.length % G.COURSE_COLORS.length,
+      components: [],
     });
     return true;
   }
@@ -1136,8 +1299,57 @@
         return;
       }
 
+      if (action === "toggle-components") {
+        var tid = actionEl.getAttribute("data-id");
+        var tc = findCourseById(tid);
+        if (!tc) return;
+        if (expandedCourseIds[tid]) {
+          delete expandedCourseIds[tid];
+        } else {
+          expandedCourseIds[tid] = true;
+          if (!Array.isArray(tc.components) || tc.components.length === 0) {
+            tc.components = createDefaultComponents();
+            persist(true);
+          }
+        }
+        renderPlannerTab();
+        return;
+      }
+
+      if (action === "switch-direct-score") {
+        var swId = actionEl.getAttribute("data-id");
+        var swCourse = findCourseById(swId);
+        if (!swCourse) return;
+        var swSummary = G.computeComponentSummary(swCourse.components, swCourse.targetLetter);
+        if (swSummary.isComplete) {
+          swCourse.actualScore = swSummary.finalScore10;
+        }
+        swCourse.components = [];
+        delete expandedCourseIds[swId];
+        persist();
+        renderKpiStrip();
+        renderPlannerTab();
+        showToast("Đã chuyển sang nhập điểm trực tiếp");
+        return;
+      }
+
+      if (action === "delete-component") {
+        var dCourseId = actionEl.getAttribute("data-course-id");
+        var dCompId = actionEl.getAttribute("data-comp-id");
+        var dCourse = findCourseById(dCourseId);
+        if (!dCourse || !Array.isArray(dCourse.components)) return;
+        dCourse.components = dCourse.components.filter(function (cp) { return cp.id !== dCompId; });
+        syncCourseFromComponents(dCourse);
+        persist();
+        renderKpiStrip();
+        renderPlannerTab();
+        showToast("Đã xóa cột điểm");
+        return;
+      }
+
       if (action === "delete-course") {
         var id = actionEl.getAttribute("data-id");
+        delete expandedCourseIds[id];
         state.courses = state.courses.filter(function (c) { return c.id !== id; });
         state.schedules = state.schedules.filter(function (s) { return s.courseId !== id; });
         persist();
@@ -1212,6 +1424,7 @@
           actualScore: actualScore,
           targetLetter: targetSelect.value || "A",
           colorIndex: state.courses.length % G.COURSE_COLORS.length,
+          components: [],
         });
 
         selectedPrereqHint = "";
@@ -1265,6 +1478,64 @@
         persist();
         renderScheduleTab();
         showToast("Đã thêm lịch học: " + title);
+        return;
+      }
+
+      if (e.target.classList && e.target.classList.contains("comp-add-form")) {
+        e.preventDefault();
+        var fCourseId = e.target.getAttribute("data-comp-course-id");
+        var fCourse = findCourseById(fCourseId);
+        if (!fCourse) return;
+        if (!Array.isArray(fCourse.components)) fCourse.components = [];
+
+        var compNameEl = e.target.elements.compName;
+        var compWeightEl = e.target.elements.compWeight;
+        var compScoreEl = e.target.elements.compScore;
+
+        var compName = compNameEl.value.trim();
+        if (!compName) return;
+
+        var rawW = compWeightEl.value.trim().replace(/,/g, ".");
+        var weightVal = null;
+        if (rawW !== "") {
+          if (!/^\d+(\.\d+)?$/.test(rawW)) {
+            showToast("Trọng số (%) không hợp lệ");
+            compWeightEl.focus();
+            return;
+          }
+          weightVal = parseFloat(rawW);
+          if (isNaN(weightVal) || weightVal < 0 || weightVal > 100) {
+            showToast("Trọng số (%) phải từ 0 đến 100");
+            compWeightEl.focus();
+            return;
+          }
+          weightVal = Math.round(weightVal * 100) / 100;
+        }
+
+        var rawS = compScoreEl.value.trim();
+        var scoreVal = null;
+        if (rawS !== "") {
+          scoreVal = G.parseScore10(rawS);
+          if (scoreVal === null) {
+            showToast("Điểm thành phần phải từ 0 đến 10 (VD: 8,5)");
+            compScoreEl.focus();
+            return;
+          }
+        }
+
+        fCourse.components.push({
+          id: S.uid("cp"),
+          name: compName,
+          weight: weightVal,
+          score: scoreVal,
+        });
+
+        expandedCourseIds[fCourseId] = true;
+        syncCourseFromComponents(fCourse);
+        persist();
+        renderKpiStrip();
+        renderPlannerTab();
+        showToast("Đã thêm cột " + compName);
       }
     });
 
@@ -1316,6 +1587,59 @@
           renderKpiStrip();
           renderGoalTab();
         }
+        return;
+      }
+
+      // Inline component row edit
+      var compRow = target.closest("tr[data-comp-id]");
+      if (compRow) {
+        var cCourseId = compRow.getAttribute("data-comp-course-id");
+        var cCompId = compRow.getAttribute("data-comp-id");
+        var cField = target.getAttribute("data-comp-field");
+        var cCourse = findCourseById(cCourseId);
+        if (!cCourse || !Array.isArray(cCourse.components) || !cField) return;
+        var compItem = null;
+        for (var k = 0; k < cCourse.components.length; k++) {
+          if (cCourse.components[k].id === cCompId) {
+            compItem = cCourse.components[k];
+            break;
+          }
+        }
+        if (!compItem) return;
+
+        if (cField === "name") {
+          var nm = target.value.trim();
+          if (nm) compItem.name = nm;
+        } else if (cField === "weight") {
+          var wStr = target.value.trim().replace(/,/g, ".");
+          if (wStr === "") {
+            compItem.weight = null;
+          } else if (!/^\d+(\.\d+)?$/.test(wStr) || parseFloat(wStr) < 0 || parseFloat(wStr) > 100) {
+            showToast("Trọng số (%) phải từ 0 đến 100");
+            target.value = compItem.weight !== null && compItem.weight !== undefined ? String(compItem.weight) : "";
+            return;
+          } else {
+            compItem.weight = Math.round(parseFloat(wStr) * 100) / 100;
+          }
+        } else if (cField === "score") {
+          var sStr = target.value.trim();
+          if (sStr === "") {
+            compItem.score = null;
+          } else {
+            var sParsed = G.parseScore10(sStr);
+            if (sParsed === null) {
+              showToast("Điểm phải nằm trong khoảng 0 đến 10");
+              target.value = compItem.score !== null && compItem.score !== undefined ? String(compItem.score) : "";
+              return;
+            }
+            compItem.score = sParsed;
+          }
+        }
+
+        syncCourseFromComponents(cCourse);
+        persist();
+        renderKpiStrip();
+        renderPlannerTab();
         return;
       }
 

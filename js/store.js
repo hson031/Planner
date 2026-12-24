@@ -48,6 +48,7 @@
           actualScore: 8.6,
           targetLetter: "A",
           colorIndex: 0,
+          components: [],
         },
         {
           id: c2,
@@ -59,6 +60,7 @@
           actualScore: 8.1,
           targetLetter: "B+",
           colorIndex: 1,
+          components: [],
         },
         {
           id: c3,
@@ -70,6 +72,7 @@
           actualScore: 9.2,
           targetLetter: "A",
           colorIndex: 2,
+          components: [],
         },
         {
           id: c4,
@@ -81,6 +84,7 @@
           actualScore: 7.5,
           targetLetter: "B",
           colorIndex: 5,
+          components: [],
         },
         {
           id: c5,
@@ -92,6 +96,7 @@
           actualScore: null,
           targetLetter: "A",
           colorIndex: 3,
+          components: [],
         },
         {
           id: c6,
@@ -103,6 +108,7 @@
           actualScore: null,
           targetLetter: "B+",
           colorIndex: 6,
+          components: [],
         },
       ],
       schedules: [
@@ -187,6 +193,16 @@
           : Number(c.actualScore),
         targetLetter: typeof c.targetLetter === "string" ? c.targetLetter : "B+",
         colorIndex: typeof c.colorIndex === "number" ? c.colorIndex : idx % 8,
+        components: Array.isArray(c.components) ? c.components.map(function (comp) {
+          var wRaw = comp.weight === null || comp.weight === undefined || comp.weight === "" ? null : Number(comp.weight);
+          var scRaw = comp.score === null || comp.score === undefined || comp.score === "" ? null : Number(comp.score);
+          return {
+            id: comp.id || uid("cp"),
+            name: typeof comp.name === "string" ? comp.name : "Cột điểm",
+            weight: wRaw !== null && isFinite(wRaw) ? Math.max(0, Math.min(100, Math.round(wRaw * 100) / 100)) : null,
+            score: scRaw !== null && isFinite(scRaw) && scRaw >= 0 && scRaw <= 10 ? Math.round(scRaw * 100) / 100 : null,
+          };
+        }) : [],
       };
     }) : [];
 
